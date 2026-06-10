@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markov Generator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    * { margin: 0; }
+    input, button, select { font: inherit; }
+
+    :root {
+      --p-live-ui-bg: hsl(0, 0%, 21%);
+      --p-live-control-bg: hsl(0, 0%, 16%);
+      --p-live-input-bg: hsl(0, 0%, 12%);
+      --p-live-text-primary: hsl(0, 0%, 71%);
+      --p-live-control-border: hsl(0, 0%, 7%);
+      --p-live-text-secondary: hsl(0, 0%, 41%);
+      --p-live-accent-primary: hsl(31, 100%, 67%);
+      --p-live-control-text--enabled: hsl(0, 0%, 7%);
+
+      --c-bg: oklch(from var(--p-live-ui-bg) l c h);
+      --c-text-primary: oklch(from var(--p-live-text-primary) l c h);
+      --c-text-secondary: oklch(from var(--p-live-text-secondary) l c h);
+      --c-control-bg: oklch(from var(--p-live-control-bg) l c h);
+      --c-control-bg-hover: oklch(from var(--p-live-control-bg) calc(l * 0.9) c h);
+      --c-control-border: oklch(from var(--p-live-control-border) l c h);
+      --c-control-outline: var(--c-text-secondary);
+      --c-control-on-foreground: oklch(from var(--p-live-control-text--enabled) l c h);
+      --c-input-bg: oklch(from var(--p-live-input-bg) l c h);
+      --c-accent: oklch(from var(--p-live-accent-primary) l c h);
+    }
+
+    html {
+      background-color: var(--c-bg);
+      color: var(--c-text-primary);
+      font-family: "AbletonSansSmall", sans-serif;
+      font-size: 11.5px;
+      font-weight: 500;
+      -webkit-font-smoothing: antialiased;
+      height: 100%;
+    }
+
+    body { height: 100%; padding: 12px 14px; overflow-y: auto; }
+
+    .app { display: flex; flex-direction: column; gap: 8px; min-height: 100%; }
+
+    .header { display: flex; justify-content: space-between; align-items: baseline; }
+    .title { font-size: 1.15em; }
+    .readout { color: var(--c-text-secondary); font-variant-numeric: tabular-nums; }
+
+    .toolbar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .gap { width: 10px; }
+    .field-label { color: var(--c-text-secondary); }
+    .group { display: inline-flex; align-items: center; gap: 6px; }
+
+    #orbit {
+      width: 100%; height: 180px; flex: 0 0 auto;
+      background: var(--c-input-bg);
+      border: 1px solid var(--c-control-border);
+      border-radius: 4px;
+    }
+
+    select, input[type="number"] {
+      background: var(--c-input-bg);
+      color: var(--c-text-primary);
+      border: 1px solid var(--c-control-border);
+      border-radius: 3px;
+      padding: 2px 4px;
+      height: 22px;
+    }
+    select:focus, input[type="number"]:focus { outline: 1px solid var(--c-control-outline); }
+
+    .main { display: flex; gap: 12px; flex: 0 0 auto; }
+
+    .panel {
+      background: var(--c-control-bg);
+      border: 1px solid var(--c-control-border);
+      border-radius: 4px;
+      padding: 8px 10px;
+    }
+    .panel-title { color: var(--c-text-secondary); margin-bottom: 6px; }
+
+    .matrix-panel { flex: 1 1 auto; overflow: auto; }
+    #matrix { display: grid; gap: 2px; width: max-content; }
+    #matrix .mhead {
+      color: var(--c-text-secondary);
+      display: flex; align-items: center; justify-content: center;
+      min-width: 38px; height: 20px;
+      font-variant-numeric: tabular-nums;
+    }
+    #matrix input {
+      width: 38px; height: 22px;
+      text-align: center;
+      border: 1px solid var(--c-control-border);
+      border-radius: 2px;
+      color: var(--c-text-primary);
+      -moz-appearance: textfield;
+      appearance: textfield;
+      padding: 0 2px;
+    }
+    #matrix input::-webkit-inner-spin-button,
+    #matrix input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .rhythm-panel { flex: 0 0 300px; display: flex; flex-direction: column; gap: 6px; }
+    #durSliders {
+      display: grid; grid-template-columns: 1fr 1fr;
+      column-gap: 12px; row-gap: 4px;
+    }
+
+    .row { display: flex; flex-direction: column; gap: 2px; }
+    .row-header { display: flex; justify-content: space-between; align-items: baseline; }
+    .row-label { color: var(--c-text-secondary); font-size: 0.95em; }
+    .row-value {
+      color: var(--c-text-primary); font-size: 0.95em;
+      font-variant-numeric: tabular-nums; min-width: 3em; text-align: right;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px; border-radius: 2px;
+      background: var(--c-input-bg); outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--c-accent); cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--c-accent); border: none; cursor: pointer;
+    }
+
+    .seedrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #seed { width: 110px; }
+    .variation-button {
+      min-width: 2.3em;
+      padding: 0 0.65em;
+    }
+    .variation-button.active {
+      background-color: var(--c-accent);
+      color: var(--c-control-on-foreground);
+    }
+    .clipname-option {
+      margin-left: auto;
+    }
+
+    #roll {
+      width: 100%; height: 110px; flex: 0 0 auto;
+      background: var(--c-input-bg);
+      border: 1px solid var(--c-control-border);
+      border-radius: 4px;
+    }
+
+    .buttons { display: flex; gap: 6px; align-items: center; }
+    .spacer { flex: 1; }
+
+    .alx-button {
+      font-size: 1rem; line-height: 1;
+      background-color: var(--c-control-bg);
+      color: var(--c-text-primary);
+      border: 1px solid var(--c-control-border);
+      height: 22px; padding: 0 1em; border-radius: 1em;
+      cursor: pointer; user-select: none; white-space: nowrap;
+    }
+    .alx-button:hover { background-color: var(--c-control-bg-hover); }
+    .alx-button:active {
+      color: var(--c-control-on-foreground);
+      background-color: var(--c-accent);
+    }
+    .alx-button:focus { outline: 2px solid var(--c-control-outline); }
+    .alx-button.primary {
+      background-color: var(--c-accent);
+      color: var(--c-control-on-foreground);
+    }
+  </style>
+  <script>/*__ENGINE__*/</script>
+</head>
+
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="title">Melody Generator</div>
+      <div class="readout" id="readout"></div>
+    </div>
+
+    <div class="toolbar">
+      <span class="field-label">Generator</span>
+      <select id="generator">
+        <option value="markov">Markov chain</option>
+        <option value="attractor">Strange attractor</option>
+      </select>
+      <span class="gap"></span>
+      <span class="field-label">Root</span>
+      <select id="root"></select>
+      <span class="field-label">Scale</span>
+      <select id="scale"></select>
+      <span class="gap"></span>
+      <span class="group" id="presetGroup">
+        <span class="field-label">Preset</span>
+        <select id="preset">
+          <option>Stepwise</option>
+          <option>Arpeggiated</option>
+          <option>Jumpy</option>
+          <option>Drone</option>
+          <option>Custom</option>
+        </select>
+        <span class="gap"></span>
+      </span>
+      <span class="field-label">Register</span>
+      <select id="octLow"></select>
+      <span class="field-label">to</span>
+      <select id="octHigh"></select>
+    </div>
+
+    <div class="main" id="markovMain">
+      <div class="panel matrix-panel">
+        <div class="panel-title">Pitch transitions (row = from degree, column = to degree, weight 0&ndash;10)</div>
+        <div id="matrix"></div>
+      </div>
+
+      <div class="panel rhythm-panel">
+        <div class="panel-title">Rhythm</div>
+        <div id="durSliders"></div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Inertia (repeat duration)</span>
+            <span class="row-value" id="inertia-value">30%</span>
+          </div>
+          <input type="range" id="inertia" min="0" max="100" value="30" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Rest probability</span>
+            <span class="row-value" id="rest-value">10%</span>
+          </div>
+          <input type="range" id="rest" min="0" max="50" value="10" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Velocity humanize</span>
+            <span class="row-value" id="velhum-value">&plusmn;8</span>
+          </div>
+          <input type="range" id="velhum" min="0" max="30" value="8" step="1">
+        </div>
+      </div>
+    </div>
+
+    <div class="main" id="attractorMain" style="display: none">
+      <div class="panel" style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px;">
+        <div class="panel-title">Strange attractor &mdash; x &rarr; pitch, y &rarr; velocity, z &rarr; rests &amp; note length. &#127922; rerolls the orbit.</div>
+        <canvas id="orbit"></canvas>
+        <div class="toolbar">
+          <span class="field-label">System</span>
+          <select id="attractor"></select>
+          <span class="gap"></span>
+          <span class="field-label">Step grid</span>
+          <select id="grid">
+            <option value="1">1/4 notes</option>
+            <option value="0.5">1/8 notes</option>
+            <option value="0.25" selected>1/16 notes</option>
+            <option value="0.125">1/32 notes</option>
+          </select>
+        </div>
+        <div class="toolbar">
+          <span class="field-label">Density</span>
+          <input type="range" id="density" min="10" max="100" value="80" step="1" style="width: 160px">
+          <span class="row-value" id="density-value">80%</span>
+          <span class="gap"></span>
+          <label class="field-label group">
+            <input type="checkbox" id="snap" checked> Snap to scale
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="seedrow">
+      <span class="field-label">Seed</span>
+      <input type="number" id="seed" step="1">
+      <button class="alx-button" id="dice">&#127922; Regenerate</button>
+      <span class="gap"></span>
+      <span class="field-label">Variations</span>
+      <button class="alx-button variation-button active" data-variation="0">A</button>
+      <button class="alx-button variation-button" data-variation="1">B</button>
+      <button class="alx-button variation-button" data-variation="2">C</button>
+      <button class="alx-button variation-button" data-variation="3">D</button>
+      <button class="alx-button" id="shuffleAll">Shuffle All</button>
+      <span class="readout" id="noteCount"></span>
+      <label class="field-label group clipname-option">
+        <input type="checkbox" id="nameClip" checked> Name clip
+      </label>
+    </div>
+
+    <canvas id="roll"></canvas>
+
+    <div class="buttons">
+      <button class="alx-button" id="play">&#9654; Play</button>
+      <button class="alx-button" id="stop">&#9632; Stop</button>
+      <div class="spacer"></div>
+      <button class="alx-button" id="cancel">Cancel</button>
+      <button class="alx-button primary" id="apply">Apply</button>
+    </div>
+  </div>
+
+  <script>
+    "use strict";
+
+    // ---- Live messaging shim -------------------------------------------------
+    const isWebKitMessageHandlerAvailable = window.webkit &&
+      window.webkit.messageHandlers &&
+      window.webkit.messageHandlers.live;
+    const isWebView2 = window.chrome && window.chrome.webview;
+
+    function doSendMessage(message) {
+      if (isWebKitMessageHandlerAvailable) {
+        window.webkit.messageHandlers.live.postMessage(message);
+      } else if (isWebView2) {
+        window.chrome.webview.postMessage(message);
+      }
+    }
+
+    function closeWithResult(result) {
+      doSendMessage({ method: "close_and_send", params: [JSON.stringify(result)] });
+    }
+
+    // ---- Init data injected by the extension ---------------------------------
+    const INIT = Object.assign(
+      { rootNote: 0, scaleName: "Major", tempo: 120, lengthBeats: 16 },
+      window._INIT || {},
+    );
+    if (!(INIT.lengthBeats > 0)) INIT.lengthBeats = 16;
+
+    // ---- Engines (injected at build time as the MelodyEngine global) ----------
+    const {
+      SCALES, SCALE_LABELS, PRESETS, DUR_STATES, NOTE_NAMES, mapLiveScale, generate,
+      ATTRACTORS, attractorGenerate, orbitXY,
+    } = MelodyEngine;
+
+    // ---- State ----------------------------------------------------------------
+    const state = {
+      generator: "markov",
+      root: INIT.rootNote % 12,
+      scale: mapLiveScale(INIT.scaleName),
+      preset: "Stepwise",
+      lastPreset: "Stepwise",
+      matrix: [],
+      durWeights: DUR_STATES.map((d) => d.defaultWeight),
+      inertia: 30,
+      restPct: 10,
+      velHum: 8,
+      octLow: 2,   // Ableton convention: C3 = MIDI 60, so C(o) = 12 * (o + 2)
+      octHigh: 4,
+      seed: (Math.floor(Math.random() * 0x7fffffff)) | 0,
+      variation: 0,
+      variationSeeds: [],
+      nameClip: true,
+      attractor: "lorenz",
+      beatsPerStep: 0.25,
+      density: 80,
+      snapToScale: true,
+    };
+    state.variationSeeds = [state.seed, randomSeed(), randomSeed(), randomSeed()];
+    state.matrix = PRESETS.Stepwise(SCALES[state.scale].length);
+
+    let notes = [];
+
+    function collectParams() {
+      if (state.generator === "attractor") {
+        return {
+          generator: "attractor",
+          attractor: state.attractor,
+          beatsPerStep: state.beatsPerStep,
+          density: state.density,
+          snapToScale: state.snapToScale,
+          root: state.root,
+          scale: state.scale,
+          octLow: state.octLow,
+          octHigh: state.octHigh,
+          seed: state.seed,
+          nameClip: state.nameClip,
+          lengthBeats: INIT.lengthBeats,
+        };
+      }
+      return {
+        generator: "markov",
+        preset: state.preset,
+        root: state.root,
+        scale: state.scale,
+        matrix: state.matrix,
+        durWeights: state.durWeights,
+        inertia: state.inertia,
+        restPct: state.restPct,
+        velHum: state.velHum,
+        octLow: state.octLow,
+        octHigh: state.octHigh,
+        seed: state.seed,
+        nameClip: state.nameClip,
+        lengthBeats: INIT.lengthBeats,
+      };
+    }
+
+    function randomSeed() {
+      return (Math.floor(Math.random() * 0x7fffffff)) | 0;
+    }
+
+    function setSeed(seed) {
+      state.seed = seed | 0;
+      state.variationSeeds[state.variation] = state.seed;
+      document.getElementById("seed").value = String(state.seed);
+    }
+
+    function setVariation(index) {
+      state.variation = index;
+      setSeed(state.variationSeeds[index] ?? randomSeed());
+      for (const btn of document.querySelectorAll(".variation-button")) {
+        btn.classList.toggle("active", Number(btn.dataset.variation) === index);
+      }
+      regenerate();
+    }
+
+    function noteName(pitch) {
+      return NOTE_NAMES[((pitch % 12) + 12) % 12] + (Math.floor(pitch / 12) - 2);
+    }
+
+    function describeNotes() {
+      if (!notes.length) return "0 notes";
+      let lo = 127, hi = 0, vel = 0;
+      for (const n of notes) {
+        if (n.pitch < lo) lo = n.pitch;
+        if (n.pitch > hi) hi = n.pitch;
+        vel += n.velocity;
+      }
+      return notes.length + " notes, " + noteName(lo) + "-" + noteName(hi) +
+        ", avg vel " + Math.round(vel / notes.length) +
+        ", var " + "ABCD"[state.variation];
+    }
+
+    // ---- Matrix UI ------------------------------------------------------------
+    function degreeName(i) {
+      const intervals = SCALES[state.scale];
+      return NOTE_NAMES[(state.root + intervals[i]) % 12];
+    }
+
+    function cellTint(v) {
+      const a = Math.min(1, Math.max(0, v / 10)) * 0.55;
+      return "rgba(255, 158, 67, " + a.toFixed(3) + ")";
+    }
+
+    function rebuildMatrixUI() {
+      const n = SCALES[state.scale].length;
+      const grid = document.getElementById("matrix");
+      grid.style.gridTemplateColumns = "repeat(" + (n + 1) + ", max-content)";
+      grid.innerHTML = "";
+
+      const corner = document.createElement("div");
+      corner.className = "mhead";
+      grid.appendChild(corner);
+      for (let j = 0; j < n; j++) {
+        const h = document.createElement("div");
+        h.className = "mhead";
+        h.textContent = "→" + degreeName(j);
+        grid.appendChild(h);
+      }
+      for (let i = 0; i < n; i++) {
+        const h = document.createElement("div");
+        h.className = "mhead";
+        h.textContent = degreeName(i);
+        grid.appendChild(h);
+        for (let j = 0; j < n; j++) {
+          const cell = document.createElement("input");
+          cell.type = "number";
+          cell.min = "0";
+          cell.max = "10";
+          cell.step = "0.5";
+          cell.value = String(state.matrix[i][j]);
+          cell.style.backgroundColor = cellTint(state.matrix[i][j]);
+          cell.addEventListener("input", () => {
+            const v = Math.min(10, Math.max(0, Number(cell.value) || 0));
+            state.matrix[i][j] = v;
+            cell.style.backgroundColor = cellTint(v);
+            state.preset = "Custom";
+            document.getElementById("preset").value = "Custom";
+            regenerate();
+          });
+          grid.appendChild(cell);
+        }
+      }
+    }
+
+    function applyPreset(name) {
+      if (name !== "Custom") {
+        state.lastPreset = name;
+        state.matrix = PRESETS[name](SCALES[state.scale].length);
+      }
+      state.preset = name;
+      rebuildMatrixUI();
+    }
+
+    // ---- Piano roll canvas ----------------------------------------------------
+    function drawRoll() {
+      const canvas = document.getElementById("roll");
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // beat grid
+      ctx.strokeStyle = "rgba(255,255,255,0.07)";
+      ctx.lineWidth = 1;
+      for (let b = 1; b < INIT.lengthBeats; b++) {
+        const x = (b / INIT.lengthBeats) * W;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(255,255,255,0.15)";
+      for (let b = 4; b < INIT.lengthBeats; b += 4) {
+        const x = (b / INIT.lengthBeats) * W;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+
+      if (notes.length === 0) return;
+      let lo = 127, hi = 0;
+      for (const n of notes) {
+        if (n.pitch < lo) lo = n.pitch;
+        if (n.pitch > hi) hi = n.pitch;
+      }
+      lo -= 2; hi += 2;
+      const rowH = H / (hi - lo + 1);
+      const noteH = Math.max(2, Math.min(8, rowH - 1));
+
+      ctx.fillStyle = "hsl(31, 100%, 67%)";
+      for (const n of notes) {
+        const x = (n.startTime / INIT.lengthBeats) * W;
+        const w = Math.max(2, (n.duration / INIT.lengthBeats) * W - 1);
+        const y = H - ((n.pitch - lo + 0.5) / (hi - lo + 1)) * H - noteH / 2;
+        ctx.fillRect(x, y, w, noteH);
+      }
+    }
+
+    // ---- WebAudio preview -------------------------------------------------------
+    let audioCtx = null;
+    let activeNodes = [];
+
+    function stopPreview() {
+      for (const node of activeNodes) {
+        try { if (node.stop) node.stop(0); } catch (e) { /* already stopped */ }
+        try { node.disconnect(); } catch (e) { /* already disconnected */ }
+      }
+      activeNodes = [];
+    }
+
+    function playPreview() {
+      stopPreview();
+      if (notes.length === 0) return;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const spb = 60 / INIT.tempo;
+      const t0 = audioCtx.currentTime + 0.08;
+      const master = audioCtx.createGain();
+      master.gain.value = 0.5;
+      master.connect(audioCtx.destination);
+      activeNodes.push(master);
+
+      for (const n of notes) {
+        const start = t0 + n.startTime * spb;
+        const end = start + Math.max(0.05, n.duration * spb);
+        const osc = audioCtx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.value = 440 * Math.pow(2, (n.pitch - 69) / 12);
+        const g = audioCtx.createGain();
+        const peak = 0.8 * (n.velocity / 127);
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(peak, start + 0.005);
+        g.gain.setValueAtTime(peak, Math.max(start + 0.006, end - 0.03));
+        g.gain.exponentialRampToValueAtTime(0.0001, end + 0.04);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(start);
+        osc.stop(end + 0.06);
+        activeNodes.push(osc);
+      }
+    }
+
+    // ---- Orbit preview canvas ---------------------------------------------------
+    function drawOrbit() {
+      const canvas = document.getElementById("orbit");
+      if (canvas.offsetParent === null) return; // attractor panel hidden
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const def = ATTRACTORS[state.attractor];
+      const { pts, isMap } = orbitXY(state.attractor, state.seed, def.isMap ? 4000 : 12000);
+
+      let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+      for (const p of pts) {
+        if (p[0] < lo[0]) lo[0] = p[0]; if (p[0] > hi[0]) hi[0] = p[0];
+        if (p[1] < lo[1]) lo[1] = p[1]; if (p[1] > hi[1]) hi[1] = p[1];
+      }
+      const px = (p) => [
+        14 + ((p[0] - lo[0]) / (hi[0] - lo[0] || 1)) * (W - 28),
+        H - 10 - ((p[1] - lo[1]) / (hi[1] - lo[1] || 1)) * (H - 20),
+      ];
+      ctx.strokeStyle = "hsla(31, 100%, 67%, 0.35)";
+      ctx.fillStyle = "hsla(31, 100%, 67%, 0.5)";
+      if (isMap) {
+        for (const p of pts) {
+          const [x, y] = px(p);
+          ctx.fillRect(x, y, 1.2, 1.2);
+        }
+      } else {
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+          const [x, y] = px(p);
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        });
+        ctx.stroke();
+      }
+    }
+
+    // ---- Wiring -----------------------------------------------------------------
+    function regenerate() {
+      const params = collectParams();
+      notes = state.generator === "attractor" ? attractorGenerate(params) : generate(params);
+      document.getElementById("noteCount").textContent = describeNotes();
+      drawRoll();
+      if (state.generator === "attractor") drawOrbit();
+    }
+
+    function fillSelect(id, options, selectedValue) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = "";
+      for (const opt of options) {
+        const o = document.createElement("option");
+        o.value = String(opt.value);
+        o.textContent = opt.label;
+        sel.appendChild(o);
+      }
+      sel.value = String(selectedValue);
+    }
+
+    function bindSlider(id, valueId, format, onChange) {
+      const input = document.getElementById(id);
+      const label = document.getElementById(valueId);
+      const update = () => {
+        const v = Number(input.value);
+        label.textContent = format(v);
+        onChange(v);
+        regenerate();
+      };
+      input.addEventListener("input", update);
+      label.textContent = format(Number(input.value));
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const beats = INIT.lengthBeats;
+      const barsTxt = (beats % 4 === 0) ? (beats / 4) + " bar" + (beats === 4 ? "" : "s") : beats + " beats";
+      document.getElementById("readout").textContent =
+        barsTxt + " @ " + Math.round(INIT.tempo) + " BPM — Live key: " +
+        NOTE_NAMES[INIT.rootNote % 12] + " " + INIT.scaleName;
+
+      fillSelect("root",
+        NOTE_NAMES.map((n, i) => ({ value: i, label: n })), state.root);
+      fillSelect("scale",
+        Object.keys(SCALES).map((s) => ({ value: s, label: SCALE_LABELS[s] || s })), state.scale);
+      fillSelect("octLow",
+        [-1, 0, 1, 2, 3, 4, 5].map((o) => ({ value: o, label: "C" + o })), state.octLow);
+      fillSelect("octHigh",
+        [0, 1, 2, 3, 4, 5, 6].map((o) => ({ value: o, label: "C" + o })), state.octHigh);
+      fillSelect("attractor",
+        Object.keys(ATTRACTORS).map((a) => ({ value: a, label: ATTRACTORS[a].label })), state.attractor);
+
+      document.getElementById("generator").addEventListener("change", (e) => {
+        state.generator = e.target.value;
+        const isAttractor = state.generator === "attractor";
+        document.getElementById("markovMain").style.display = isAttractor ? "none" : "flex";
+        document.getElementById("presetGroup").style.display = isAttractor ? "none" : "inline-flex";
+        document.getElementById("attractorMain").style.display = isAttractor ? "flex" : "none";
+        regenerate();
+      });
+      document.getElementById("attractor").addEventListener("change", (e) => {
+        state.attractor = e.target.value;
+        regenerate();
+      });
+      document.getElementById("grid").addEventListener("change", (e) => {
+        state.beatsPerStep = Number(e.target.value);
+        regenerate();
+      });
+      bindSlider("density", "density-value", (v) => v + "%", (v) => { state.density = v; });
+      document.getElementById("snap").addEventListener("change", (e) => {
+        state.snapToScale = e.target.checked;
+        regenerate();
+      });
+
+      document.getElementById("root").addEventListener("change", (e) => {
+        state.root = Number(e.target.value);
+        rebuildMatrixUI();
+        regenerate();
+      });
+      document.getElementById("scale").addEventListener("change", (e) => {
+        state.scale = e.target.value;
+        applyPreset(state.preset === "Custom" ? state.lastPreset : state.preset);
+        document.getElementById("preset").value = state.preset;
+        regenerate();
+      });
+      document.getElementById("preset").addEventListener("change", (e) => {
+        applyPreset(e.target.value);
+        regenerate();
+      });
+      document.getElementById("octLow").addEventListener("change", (e) => {
+        state.octLow = Number(e.target.value);
+        if (state.octHigh < state.octLow) {
+          state.octHigh = state.octLow;
+          document.getElementById("octHigh").value = String(state.octHigh);
+        }
+        regenerate();
+      });
+      document.getElementById("octHigh").addEventListener("change", (e) => {
+        state.octHigh = Number(e.target.value);
+        if (state.octLow > state.octHigh) {
+          state.octLow = state.octHigh;
+          document.getElementById("octLow").value = String(state.octLow);
+        }
+        regenerate();
+      });
+
+      // Duration weight sliders
+      const durBox = document.getElementById("durSliders");
+      DUR_STATES.forEach((d, i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML =
+          '<div class="row-header"><span class="row-label">' + d.label +
+          '</span><span class="row-value" id="dur' + i + '-value">' + state.durWeights[i] +
+          '</span></div><input type="range" id="dur' + i + '" min="0" max="10" value="' +
+          state.durWeights[i] + '" step="1">';
+        durBox.appendChild(row);
+      });
+      DUR_STATES.forEach((d, i) => {
+        bindSlider("dur" + i, "dur" + i + "-value", (v) => String(v), (v) => { state.durWeights[i] = v; });
+      });
+
+      bindSlider("inertia", "inertia-value", (v) => v + "%", (v) => { state.inertia = v; });
+      bindSlider("rest", "rest-value", (v) => v + "%", (v) => { state.restPct = v; });
+      bindSlider("velhum", "velhum-value", (v) => "±" + v, (v) => { state.velHum = v; });
+
+      const seedInput = document.getElementById("seed");
+      seedInput.value = String(state.seed);
+      seedInput.addEventListener("input", () => {
+        setSeed(Number(seedInput.value) || 0);
+        regenerate();
+      });
+      document.getElementById("dice").addEventListener("click", () => {
+        setSeed(randomSeed());
+        regenerate();
+      });
+      document.getElementById("shuffleAll").addEventListener("click", () => {
+        state.variationSeeds = state.variationSeeds.map(() => randomSeed());
+        setVariation(state.variation);
+      });
+      for (const btn of document.querySelectorAll(".variation-button")) {
+        btn.addEventListener("click", () => setVariation(Number(btn.dataset.variation)));
+      }
+      document.getElementById("nameClip").addEventListener("change", (e) => {
+        state.nameClip = e.target.checked;
+      });
+
+      document.getElementById("play").addEventListener("click", playPreview);
+      document.getElementById("stop").addEventListener("click", stopPreview);
+      document.getElementById("cancel").addEventListener("click", () => {
+        stopPreview();
+        closeWithResult(null);
+      });
+      document.getElementById("apply").addEventListener("click", () => {
+        stopPreview();
+        closeWithResult({ version: 1, notes: notes, params: collectParams() });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { stopPreview(); closeWithResult(null); }
+        if (e.key === "Enter" && e.target.tagName !== "INPUT") {
+          stopPreview();
+          closeWithResult({ version: 1, notes: notes, params: collectParams() });
+        }
+        if (e.key === " " && e.target.tagName !== "INPUT") {
+          e.preventDefault();
+          playPreview();
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        drawRoll();
+        if (state.generator === "attractor") drawOrbit();
+      });
+
+      rebuildMatrixUI();
+      regenerate();
+    });
+  </script>
+</body>
+
+</html>

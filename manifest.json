@@ -1,0 +1,7 @@
+{
+  "name": "Markov Generator",
+  "author": "saarsena",
+  "entry": "dist/extension.js",
+  "version": "0.2.0",
+  "minimumApiVersion": "1.0.0"
+}
