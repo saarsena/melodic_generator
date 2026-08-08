@@ -3,3 +3,11 @@ dist/
 .env
 *.ablx
 strange-attractors/
+
+# Vendored SDK beta: tarballs + unpacked API docs, not source
+extensions-sdk-1.0.0-beta/
+extensions-sdk-1.0.0-beta.0.zip
+
+# llm bs
+
+CLAUDE.md

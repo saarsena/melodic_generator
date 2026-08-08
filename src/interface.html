@@ -105,11 +105,65 @@
     #matrix input::-webkit-inner-spin-button,
     #matrix input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
-    .rhythm-panel { flex: 0 0 300px; display: flex; flex-direction: column; gap: 6px; }
+    .rhythm-panel { flex: 0 0 260px; display: flex; flex-direction: column; gap: 6px; }
+    .harmony-panel { flex: 0 0 210px; display: flex; flex-direction: column; gap: 6px; }
+
+    input[type="text"] {
+      background: var(--c-input-bg);
+      color: var(--c-text-primary);
+      border: 1px solid var(--c-control-border);
+      border-radius: 3px;
+      padding: 2px 5px;
+      height: 22px;
+      font: inherit;
+    }
+    input[type="text"]:focus { outline: 1px solid var(--c-control-outline); }
+    input[type="text"]::placeholder { color: var(--c-text-secondary); opacity: 0.6; }
+    #progression { flex: 1 1 240px; min-width: 160px; }
+    #anchors { flex: 0 1 110px; min-width: 80px; }
+    .checkbox { display: inline-flex; align-items: center; gap: 4px; color: var(--c-text-secondary); }
+
+    /* Drums: voice rows and the accent grid */
+    #voiceRows { display: grid; grid-template-columns: max-content 3em 1fr 1fr; gap: 3px 8px; align-items: center; }
+    #voiceRows .vlabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 11em; }
+    #voiceRows .vnote { color: var(--c-text-secondary); font-variant-numeric: tabular-nums; }
+    #voiceRows .vhead { color: var(--c-text-secondary); font-size: 0.9em; }
+
+    #accentGrid { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; }
+    #accentGrid .arow { display: flex; align-items: center; gap: 3px; }
+    #accentGrid .aname {
+      color: var(--c-text-secondary); width: 7.5em; flex: 0 0 auto;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #accentGrid .cell {
+      width: 17px; height: 17px; flex: 0 0 auto;
+      border: 1px solid var(--c-control-border);
+      background: var(--c-input-bg); border-radius: 2px; cursor: pointer;
+      padding: 0;
+    }
+    /* Every fourth cell is a beat line, so the bar is readable at a glance. */
+    #accentGrid .cell.beat { border-color: var(--c-text-secondary); }
+    #accentGrid .cell.on { background: var(--c-accent); }
+    #accentGrid .cell.off {
+      background: repeating-linear-gradient(45deg,
+        var(--c-input-bg), var(--c-input-bg) 2px,
+        var(--c-control-border) 2px, var(--c-control-border) 4px);
+    }
+
+    #warning {
+      display: none;
+      color: hsl(31, 100%, 67%);
+      border-left: 2px solid hsl(31, 100%, 67%);
+      padding: 2px 0 2px 8px;
+    }
+    #warning.show { display: block; }
     #durSliders {
       display: grid; grid-template-columns: 1fr 1fr;
       column-gap: 12px; row-gap: 4px;
     }
+    /* A duration below the Shortest setting is off the alphabet entirely, so
+       its slider is dimmed rather than left looking live but inert. */
+    #durSliders .row.disabled { opacity: 0.35; }
 
     .row { display: flex; flex-direction: column; gap: 2px; }
     .row-header { display: flex; justify-content: space-between; align-items: baseline; }
@@ -192,13 +246,16 @@
       <select id="generator">
         <option value="markov">Markov chain</option>
         <option value="attractor">Strange attractor</option>
+        <option value="drums">Drums</option>
       </select>
       <span class="gap"></span>
-      <span class="field-label">Root</span>
-      <select id="root"></select>
-      <span class="field-label">Scale</span>
-      <select id="scale"></select>
-      <span class="gap"></span>
+      <span class="group" id="pitchGroup">
+        <span class="field-label">Root</span>
+        <select id="root"></select>
+        <span class="field-label">Scale</span>
+        <select id="scale"></select>
+        <span class="gap"></span>
+      </span>
       <span class="group" id="presetGroup">
         <span class="field-label">Preset</span>
         <select id="preset">
@@ -210,11 +267,23 @@
         </select>
         <span class="gap"></span>
       </span>
-      <span class="field-label">Register</span>
-      <select id="octLow"></select>
-      <span class="field-label">to</span>
-      <select id="octHigh"></select>
+      <span class="group" id="registerGroup">
+        <span class="field-label">Register</span>
+        <select id="octLow"></select>
+        <span class="field-label">to</span>
+        <select id="octHigh"></select>
+      </span>
     </div>
+
+    <div class="toolbar" id="harmonyBar">
+      <span class="field-label">Progression</span>
+      <input type="text" id="progression" placeholder="ii7 V7 Imaj7   (or Imaj7:2 V7:1 vi:1)">
+      <span class="field-label">Anchors</span>
+      <input type="text" id="anchors" placeholder="1:C 3:G">
+      <label class="checkbox"><input type="checkbox" id="sevenths"> 7ths</label>
+      <label class="checkbox"><input type="checkbox" id="chordTonesOnly"> Chord tones only</label>
+    </div>
+    <div id="warning"></div>
 
     <div class="main" id="markovMain">
       <div class="panel matrix-panel">
@@ -222,9 +291,52 @@
         <div id="matrix"></div>
       </div>
 
+      <div class="panel harmony-panel">
+        <div class="panel-title">Harmony &amp; motif</div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Chord weight</span>
+            <span class="row-value" id="chordweight-value">3</span>
+          </div>
+          <input type="range" id="chordweight" min="0" max="10" value="3" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Voice leading</span>
+            <span class="row-value" id="voiceleading-value">50%</span>
+          </div>
+          <input type="range" id="voiceleading" min="0" max="100" value="50" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">D&eacute;j&agrave; vu</span>
+            <span class="row-value" id="dejavu-value">0%</span>
+          </div>
+          <input type="range" id="dejavu" min="0" max="100" value="0" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">D&eacute;j&agrave; vu window</span>
+            <span class="row-value" id="dejavulookback-value">4</span>
+          </div>
+          <input type="range" id="dejavulookback" min="1" max="16" value="4" step="1">
+        </div>
+      </div>
+
       <div class="panel rhythm-panel">
         <div class="panel-title">Rhythm</div>
+        <div class="group" style="margin-bottom: 6px;">
+          <span class="field-label">Shortest</span>
+          <select id="minDur"></select>
+        </div>
         <div id="durSliders"></div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Gate (note length)</span>
+            <span class="row-value" id="mgate-value">90%</span>
+          </div>
+          <input type="range" id="mgate" min="10" max="150" value="90" step="5">
+        </div>
         <div class="row">
           <div class="row-header">
             <span class="row-label">Inertia (repeat duration)</span>
@@ -249,6 +361,75 @@
       </div>
     </div>
 
+    <div class="main" id="drumsMain" style="display: none">
+      <div class="panel" style="flex: 1 1 auto; min-width: 0;">
+        <div class="panel-title" id="drumsTitle">Voices</div>
+        <div id="voiceRows"></div>
+        <div class="panel-title" style="margin-top: 10px;">
+          Accents &mdash; click a cell to force a hit on, again to force it off
+        </div>
+        <div id="accentGrid"></div>
+      </div>
+
+      <div class="panel harmony-panel">
+        <div class="panel-title">Pattern</div>
+        <div class="group" style="margin-bottom: 6px;">
+          <span class="field-label">Grid</span>
+          <select id="drumGrid"></select>
+          <span class="field-label">Length</span>
+          <select id="patternBars"></select>
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Gate</span>
+            <span class="row-value" id="dgate-value">95%</span>
+          </div>
+          <input type="range" id="dgate" min="10" max="150" value="95" step="5">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Metrical pull</span>
+            <span class="row-value" id="metrical-value">70%</span>
+          </div>
+          <input type="range" id="metrical" min="0" max="100" value="70" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Cohesion</span>
+            <span class="row-value" id="cohesion-value">25%</span>
+          </div>
+          <input type="range" id="cohesion" min="0" max="100" value="25" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">Fill</span>
+            <span class="row-value" id="fill-value">0%</span>
+          </div>
+          <input type="range" id="fill" min="0" max="100" value="0" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">D&eacute;j&agrave; vu</span>
+            <span class="row-value" id="ddejavu-value">0%</span>
+          </div>
+          <input type="range" id="ddejavu" min="0" max="100" value="0" step="1">
+        </div>
+        <div class="row">
+          <div class="row-header">
+            <span class="row-label">D&eacute;j&agrave; vu window</span>
+            <span class="row-value" id="ddejavulookback-value">16</span>
+          </div>
+          <input type="range" id="ddejavulookback" min="1" max="64" value="16" step="1">
+        </div>
+        <label class="checkbox" style="margin-top: 6px;">
+          <input type="checkbox" id="exactRepeat"> Repeat pattern exactly
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" id="liveProbability"> Let Live roll probability
+        </label>
+      </div>
+    </div>
+
     <div class="main" id="attractorMain" style="display: none">
       <div class="panel" style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px;">
         <div class="panel-title">Strange attractor &mdash; x &rarr; pitch, y &rarr; velocity, z &rarr; rests &amp; note length. &#127922; rerolls the orbit.</div>
@@ -258,17 +439,16 @@
           <select id="attractor"></select>
           <span class="gap"></span>
           <span class="field-label">Step grid</span>
-          <select id="grid">
-            <option value="1">1/4 notes</option>
-            <option value="0.5">1/8 notes</option>
-            <option value="0.25" selected>1/16 notes</option>
-            <option value="0.125">1/32 notes</option>
-          </select>
+          <select id="grid"></select>
         </div>
         <div class="toolbar">
           <span class="field-label">Density</span>
           <input type="range" id="density" min="10" max="100" value="80" step="1" style="width: 160px">
           <span class="row-value" id="density-value">80%</span>
+          <span class="gap"></span>
+          <span class="field-label">Gate</span>
+          <input type="range" id="agate" min="10" max="150" value="100" step="5" style="width: 120px">
+          <span class="row-value" id="agate-value">100%</span>
           <span class="gap"></span>
           <label class="field-label group">
             <input type="checkbox" id="snap" checked> Snap to scale
@@ -328,26 +508,77 @@
 
     // ---- Init data injected by the extension ---------------------------------
     const INIT = Object.assign(
-      { rootNote: 0, scaleName: "Major", tempo: 120, lengthBeats: 16 },
+      {
+        rootNote: 0, scaleName: "Major", scaleIntervals: null, scaleMode: false,
+        tempo: 120, lengthBeats: 16, gridBeats: null,
+      },
       window._INIT || {},
     );
     if (!(INIT.lengthBeats > 0)) INIT.lengthBeats = 16;
 
     // ---- Engines (injected at build time as the MelodyEngine global) ----------
     const {
-      SCALES, SCALE_LABELS, PRESETS, DUR_STATES, NOTE_NAMES, mapLiveScale, generate,
+      SCALES, SCALE_LABELS, PRESETS, DUR_STATES, NOTE_NAMES, mapLiveScale,
+      generate, generateDetailed, parseProgression, keyIntervals,
       ATTRACTORS, attractorGenerate, orbitXY,
+      generateDrumsDetailed,
+      GRID_OPTIONS, DEFAULT_GRID_BEATS, nearestGrid, gridLabel,
     } = MelodyEngine;
+
+    // The grid Live reported, snapped to one we offer. Null means Live had no
+    // grid (or is too old to say), in which case we pick our own default and
+    // don't claim it came from Live. This is the *Arrangement* grid — the only
+    // one the SDK exposes — so it seeds the choosers and nothing more.
+    const LIVE_GRID = INIT.gridBeats > 0 ? nearestGrid(INIT.gridBeats).beats : null;
+    const START_GRID = LIVE_GRID !== null ? LIVE_GRID : DEFAULT_GRID_BEATS;
+
+    // Scale table = the built-in scales, plus Live's current scale as a real
+    // entry whenever its intervals match none of them. That keeps Bhairav,
+    // Hirajoshi and the rest usable instead of being flattened onto Ionian by
+    // mapLiveScale, and keeps the matrix size and degree labels honest, since
+    // everything downstream reads its degree count from this one table.
+    const SCALE_TABLE = Object.assign({}, SCALES);
+    const LIVE_SCALE = (() => {
+      const raw = INIT.scaleIntervals;
+      const named = mapLiveScale(INIT.scaleName);
+      if (!Array.isArray(raw) || !raw.length) return named;
+      const norm = Array.from(new Set(raw
+        .filter((v) => Number.isFinite(v))
+        .map((v) => ((v % 12) + 12) % 12))).sort((a, b) => a - b);
+      if (!norm.length) return named;
+      const key = (a) => a.join(",");
+      for (const name of Object.keys(SCALE_TABLE)) {
+        if (key(SCALE_TABLE[name].slice().sort((a, b) => a - b)) === key(norm)) return name;
+      }
+      const label = INIT.scaleName || "Live scale";
+      SCALE_TABLE[label] = norm;
+      return label;
+    })();
 
     // ---- State ----------------------------------------------------------------
     const state = {
       generator: "markov",
       root: INIT.rootNote % 12,
-      scale: mapLiveScale(INIT.scaleName),
+      scale: LIVE_SCALE,
+      progression: "",
+      anchors: "",
+      sevenths: false,
+      chordTonesOnly: false,
+      chordWeight: 3,
+      voiceLeading: 50,
+      dejaVuChance: 0,
+      dejaVuLookback: 4,
       preset: "Stepwise",
       lastPreset: "Stepwise",
       matrix: [],
       durWeights: DUR_STATES.map((d) => d.defaultWeight),
+      // Live's grid can only tell a free-rhythm engine how fine it may cut, so
+      // it becomes the shortest duration on offer. The smallest DUR_STATES
+      // entry at or above the grid; 0 when Live has no grid.
+      minDurBeats: LIVE_GRID === null
+        ? 0
+        : (DUR_STATES.find((d) => d.beats + 1e-9 >= LIVE_GRID) || DUR_STATES[0]).beats,
+      gatePct: 90,
       inertia: 30,
       restPct: 10,
       velHum: 8,
@@ -358,22 +589,70 @@
       variationSeeds: [],
       nameClip: true,
       attractor: "lorenz",
-      beatsPerStep: 0.25,
+      beatsPerStep: START_GRID,
+      aGatePct: 100,
       density: 80,
       snapToScale: true,
+      // Drums
+      voices: (INIT.drumVoices || []).map((v) => ({ ...v })),
+      drumGrid: START_GRID,
+      // 95 rather than the engine's 50: at 50 a 1/16 step writes a 1/32 note,
+      // which is not what a 1/16 grid should put in the piano roll. The engine
+      // keeps 50 so 0.4.0 clips regenerate unchanged.
+      dGatePct: 95,
+      patternBeats: Math.min(4, INIT.lengthBeats),
+      accents: [],
+      metricalPull: 70,
+      cohesion: 25,
+      fillPct: 0,
+      dDejaVuChance: 0,
+      dDejaVuLookback: 16,
+      exactRepeat: false,
+      liveProbability: false,
     };
+    if (INIT.generator === "drums") state.generator = "drums";
+    // One accent row per voice, one character per step; "." is free. Every
+    // voice starts free — the pattern comes from the chain, and accents are
+    // there for when you want to pin something.
+    state.accents = state.voices.map(() => "");
     state.variationSeeds = [state.seed, randomSeed(), randomSeed(), randomSeed()];
-    state.matrix = PRESETS.Stepwise(SCALES[state.scale].length);
+    state.matrix = PRESETS.Stepwise(SCALE_TABLE[state.scale].length);
 
     let notes = [];
 
+    function patternSteps() {
+      return Math.max(1, Math.round(state.patternBeats / state.drumGrid));
+    }
+
     function collectParams() {
+      if (state.generator === "drums") {
+        return {
+          generator: "drums",
+          voices: state.voices,
+          beatsPerStep: state.drumGrid,
+          patternBeats: state.patternBeats,
+          accents: state.accents,
+          cohesion: state.cohesion,
+          fillPct: state.fillPct,
+          metricalPull: state.metricalPull,
+          dejaVuChance: state.dDejaVuChance,
+          dejaVuLookback: state.dDejaVuLookback,
+          velHum: state.velHum,
+          gatePct: state.dGatePct,
+          seed: state.seed,
+          exactRepeat: state.exactRepeat,
+          bakeProbability: !state.liveProbability,
+          nameClip: state.nameClip,
+          lengthBeats: INIT.lengthBeats,
+        };
+      }
       if (state.generator === "attractor") {
         return {
           generator: "attractor",
           attractor: state.attractor,
           beatsPerStep: state.beatsPerStep,
           density: state.density,
+          gatePct: state.aGatePct,
           snapToScale: state.snapToScale,
           root: state.root,
           scale: state.scale,
@@ -389,8 +668,14 @@
         preset: state.preset,
         root: state.root,
         scale: state.scale,
+        // Always sent, so the engine works from exactly the intervals the
+        // dialog displayed even when the scale came from Live rather than the
+        // built-in table.
+        scaleIntervals: SCALE_TABLE[state.scale],
         matrix: state.matrix,
         durWeights: state.durWeights,
+        minDurBeats: state.minDurBeats,
+        gatePct: state.gatePct,
         inertia: state.inertia,
         restPct: state.restPct,
         velHum: state.velHum,
@@ -398,6 +683,14 @@
         octHigh: state.octHigh,
         seed: state.seed,
         nameClip: state.nameClip,
+        progression: state.progression,
+        anchors: state.anchors,
+        sevenths: state.sevenths,
+        chordTonesOnly: state.chordTonesOnly,
+        chordWeight: state.chordWeight,
+        voiceLeading: state.voiceLeading,
+        dejaVuChance: state.dejaVuChance,
+        dejaVuLookback: state.dejaVuLookback,
         lengthBeats: INIT.lengthBeats,
       };
     }
@@ -438,9 +731,100 @@
         ", var " + "ABCD"[state.variation];
     }
 
+    // ---- Drums UI ---------------------------------------------------------------
+    function rebuildVoiceRows() {
+      const box = document.getElementById("voiceRows");
+      box.innerHTML = "";
+      const head = ["Voice", "Note", "Density", "Probability"];
+      for (const h of head) {
+        const el = document.createElement("div");
+        el.className = "vhead";
+        el.textContent = h;
+        box.appendChild(el);
+      }
+      state.voices.forEach((voice, i) => {
+        const label = document.createElement("div");
+        label.className = "vlabel";
+        label.textContent = voice.label;
+        label.title = voice.label;
+
+        const note = document.createElement("div");
+        note.className = "vnote";
+        note.textContent = String(voice.note);
+
+        const mk = (key) => {
+          const input = document.createElement("input");
+          input.type = "range";
+          input.min = "0";
+          input.max = "100";
+          input.step = "1";
+          input.value = String(voice[key]);
+          input.title = key;
+          input.addEventListener("input", () => {
+            state.voices[i][key] = Number(input.value);
+            regenerate();
+          });
+          return input;
+        };
+        box.append(label, note, mk("density"), mk("probability"));
+      });
+    }
+
+    function rebuildAccentGrid() {
+      const box = document.getElementById("accentGrid");
+      box.innerHTML = "";
+      const steps = patternSteps();
+      const perBeat = Math.max(1, Math.round(1 / state.drumGrid));
+      state.voices.forEach((voice, v) => {
+        const row = document.createElement("div");
+        row.className = "arow";
+        const name = document.createElement("div");
+        name.className = "aname";
+        name.textContent = voice.label;
+        name.title = voice.label;
+        row.appendChild(name);
+        for (let s = 0; s < steps; s++) {
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "cell" + (s % perBeat === 0 ? " beat" : "");
+          const ch = (state.accents[v] || "")[s] || ".";
+          if (ch === "x") cell.classList.add("on");
+          else if (ch === "o") cell.classList.add("off");
+          cell.addEventListener("click", () => {
+            const cur = (state.accents[v] || "")[s] || ".";
+            setAccent(v, s, cur === "." ? "x" : cur === "x" ? "o" : ".");
+            rebuildAccentGrid();
+            regenerate();
+          });
+          row.appendChild(cell);
+        }
+        box.appendChild(row);
+      });
+    }
+
+    // Grid or pattern length changed: keep each row exactly one character per
+    // step. Trailing edits are dropped when the pattern shrinks rather than
+    // being silently cycled back in somewhere else.
+    function clampAccents() {
+      const steps = patternSteps();
+      state.accents = state.voices.map((_, v) => {
+        const row = state.accents[v] || "";
+        return row ? row.padEnd(steps, ".").slice(0, steps) : "";
+      });
+    }
+
+    function setAccent(voice, step, ch) {
+      const steps = patternSteps();
+      // Pad to the full pattern before writing, so a row is never shorter than
+      // the index being set (the engine cycles short rows, which would smear
+      // one edit across the whole bar).
+      let row = (state.accents[voice] || "").padEnd(steps, ".").slice(0, steps);
+      state.accents[voice] = row.slice(0, step) + ch + row.slice(step + 1);
+    }
+
     // ---- Matrix UI ------------------------------------------------------------
     function degreeName(i) {
-      const intervals = SCALES[state.scale];
+      const intervals = SCALE_TABLE[state.scale];
       return NOTE_NAMES[(state.root + intervals[i]) % 12];
     }
 
@@ -450,7 +834,7 @@
     }
 
     function rebuildMatrixUI() {
-      const n = SCALES[state.scale].length;
+      const n = SCALE_TABLE[state.scale].length;
       const grid = document.getElementById("matrix");
       grid.style.gridTemplateColumns = "repeat(" + (n + 1) + ", max-content)";
       grid.innerHTML = "";
@@ -493,13 +877,22 @@
     function applyPreset(name) {
       if (name !== "Custom") {
         state.lastPreset = name;
-        state.matrix = PRESETS[name](SCALES[state.scale].length);
+        state.matrix = PRESETS[name](SCALE_TABLE[state.scale].length);
       }
       state.preset = name;
       rebuildMatrixUI();
     }
 
     // ---- Piano roll canvas ----------------------------------------------------
+    // Trim to fit the gutter by measured width rather than a character count:
+    // "Closed Hi Hat" and "Rim Shot" are nothing alike at the same length.
+    function fitLabel(ctx, text, maxWidth) {
+      if (ctx.measureText(text).width <= maxWidth) return text;
+      let s = text;
+      while (s.length > 1 && ctx.measureText(s + "…").width > maxWidth) s = s.slice(0, -1);
+      return s + "…";
+    }
+
     function drawRoll() {
       const canvas = document.getElementById("roll");
       const rect = canvas.getBoundingClientRect();
@@ -511,11 +904,17 @@
       const W = rect.width, H = rect.height;
       ctx.clearRect(0, 0, W, H);
 
+      // Drum lanes need a gutter for their names; everything time-based is laid
+      // out from x0 so notes and grid lines can never run underneath a label.
+      const x0 = state.generator === "drums" ? 84 : 0;
+      const plotW = Math.max(1, W - x0);
+      const beatX = (beat) => x0 + (beat / INIT.lengthBeats) * plotW;
+
       // beat grid
       ctx.strokeStyle = "rgba(255,255,255,0.07)";
       ctx.lineWidth = 1;
       for (let b = 1; b < INIT.lengthBeats; b++) {
-        const x = (b / INIT.lengthBeats) * W;
+        const x = beatX(b);
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, H);
@@ -523,11 +922,68 @@
       }
       ctx.strokeStyle = "rgba(255,255,255,0.15)";
       for (let b = 4; b < INIT.lengthBeats; b += 4) {
-        const x = (b / INIT.lengthBeats) * W;
+        const x = beatX(b);
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, H);
         ctx.stroke();
+      }
+
+      // Chord changes: a brighter divider plus the numeral, so the harmony the
+      // melody is following is legible without reading it back off the notes.
+      if (segments.length > 1) {
+        ctx.font = "10px AbletonSansSmall, sans-serif";
+        for (const seg of segments) {
+          const x = (seg.startBeat / INIT.lengthBeats) * W;
+          if (seg.startBeat > 0) {
+            ctx.strokeStyle = "rgba(255, 158, 67, 0.45)";
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, H);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(255, 158, 67, 0.75)";
+          ctx.fillText(seg.token, x + 3, 11);
+        }
+      }
+
+      // Drums get one labelled lane per voice: spacing them by pitch would put
+      // a kick at 36 and a ride at 51 fifteen rows apart with nothing between.
+      if (state.generator === "drums") {
+        const lanes = state.voices;
+        if (!lanes.length) return;
+        const laneH = H / lanes.length;
+        const barH = Math.max(3, Math.min(10, laneH - 4));
+
+        for (const n of notes) {
+          const lane = lanes.findIndex((v) => v.note === n.pitch);
+          if (lane < 0) continue;
+          const x = beatX(n.startTime);
+          const w = Math.max(2, (n.duration / INIT.lengthBeats) * plotW - 1);
+          // A note carrying a probability is one Live will roll, so it is drawn
+          // dimmer than a hit that is definitely going to sound.
+          const p = typeof n.probability === "number" ? n.probability : 1;
+          ctx.fillStyle = "hsla(31, 100%, 67%, " + (0.35 + 0.65 * p).toFixed(2) + ")";
+          ctx.fillRect(x, lane * laneH + (laneH - barH) / 2, w, barH);
+        }
+
+        // Labels last, over an opaque gutter, so a hit at beat 0 cannot sit on
+        // top of the lane name.
+        ctx.fillStyle = "hsl(0, 0%, 12%)";
+        ctx.fillRect(0, 0, x0 - 1, H);
+        ctx.font = "9px AbletonSansSmall, sans-serif";
+        ctx.textBaseline = "middle";
+        lanes.forEach((voice, i) => {
+          const y = i * laneH;
+          if (i > 0) {
+            ctx.strokeStyle = "rgba(255,255,255,0.08)";
+            ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(W, y); ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(255,255,255,0.45)";
+          ctx.fillText(fitLabel(ctx, voice.label, x0 - 8), 4, y + laneH / 2);
+        });
+        ctx.textBaseline = "alphabetic";
+        return;
       }
 
       if (notes.length === 0) return;
@@ -578,6 +1034,11 @@
       master.connect(audioCtx.destination);
       activeNodes.push(master);
 
+      if (state.generator === "drums") {
+        for (const n of notes) playDrumHit(master, t0 + n.startTime * spb, n);
+        return;
+      }
+
       for (const n of notes) {
         const start = t0 + n.startTime * spb;
         const end = start + Math.max(0.05, n.duration * spb);
@@ -596,6 +1057,100 @@
         osc.stop(end + 0.06);
         activeNodes.push(osc);
       }
+    }
+
+    // A triangle oscillator is useless for drums, so the drum preview uses a
+    // small percussive voice instead: a pitch-dropping sine for low drums, a
+    // noise burst for snares and claps, and a short bright burst for cymbals.
+    // Which one a pad gets is decided by its slot, not its MIDI note, since a
+    // Drum Rack can put anything anywhere.
+    let noiseBuffer = null;
+    function getNoiseBuffer() {
+      if (noiseBuffer) return noiseBuffer;
+      const len = Math.floor(audioCtx.sampleRate * 0.4);
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      return noiseBuffer;
+    }
+
+    function drumSoundFor(pitch) {
+      const i = state.voices.findIndex((v) => v.note === pitch);
+      const label = (state.voices[i] && state.voices[i].label || "").toLowerCase();
+      if (/kick|bd|bass ?drum/.test(label)) return "kick";
+      if (/clap|cp/.test(label)) return "clap";
+      if (/snare|sd|sn|rim/.test(label)) return "snare";
+      if (/hat|hh/.test(label)) return /open|ohh/.test(label) ? "openhat" : "hat";
+      if (/ride|crash|cym/.test(label)) return "cymbal";
+      if (/tom|conga|bongo/.test(label)) return "tom";
+      // Unlabelled pads fall back to their note: the low end of a rack is
+      // almost always drums, the top almost always metal.
+      if (pitch <= 38) return "kick";
+      if (pitch <= 48) return "snare";
+      return "hat";
+    }
+
+    function playDrumHit(master, start, note) {
+      const gain = 0.9 * (note.velocity / 127);
+      const kind = drumSoundFor(note.pitch);
+
+      if (kind === "kick" || kind === "tom") {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const top = kind === "kick" ? 110 : 220;
+        const bottom = kind === "kick" ? 42 : 90;
+        const decay = kind === "kick" ? 0.32 : 0.24;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(top, start);
+        osc.frequency.exponentialRampToValueAtTime(bottom, start + 0.07);
+        g.gain.setValueAtTime(gain, start);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+        osc.connect(g); g.connect(master);
+        osc.start(start); osc.stop(start + decay + 0.02);
+        activeNodes.push(osc, g);
+        return;
+      }
+
+      const src = audioCtx.createBufferSource();
+      src.buffer = getNoiseBuffer();
+      const filter = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+      let decay = 0.06;
+
+      if (kind === "snare" || kind === "clap") {
+        filter.type = "bandpass";
+        filter.frequency.value = kind === "clap" ? 1400 : 1900;
+        filter.Q.value = kind === "clap" ? 1.2 : 0.8;
+        decay = kind === "clap" ? 0.14 : 0.18;
+        // A snare is body plus noise; the sine underneath is what stops it
+        // sounding like a hi-hat.
+        if (kind === "snare") {
+          const body = audioCtx.createOscillator();
+          const bg = audioCtx.createGain();
+          body.type = "triangle";
+          body.frequency.setValueAtTime(330, start);
+          body.frequency.exponentialRampToValueAtTime(180, start + 0.06);
+          bg.gain.setValueAtTime(gain * 0.45, start);
+          bg.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+          body.connect(bg); bg.connect(master);
+          body.start(start); body.stop(start + 0.12);
+          activeNodes.push(body, bg);
+        }
+      } else if (kind === "cymbal") {
+        filter.type = "highpass";
+        filter.frequency.value = 6000;
+        decay = 0.7;
+      } else {
+        filter.type = "highpass";
+        filter.frequency.value = 7500;
+        decay = kind === "openhat" ? 0.28 : 0.05;
+      }
+
+      g.gain.setValueAtTime(gain * (kind === "cymbal" ? 0.5 : 0.8), start);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+      src.connect(filter); filter.connect(g); g.connect(master);
+      src.start(start); src.stop(start + decay + 0.02);
+      activeNodes.push(src, filter, g);
     }
 
     // ---- Orbit preview canvas ---------------------------------------------------
@@ -641,12 +1196,60 @@
     }
 
     // ---- Wiring -----------------------------------------------------------------
+    // Segments of the active progression, recomputed alongside the notes so the
+    // piano roll can show where the chords change. Empty when there is none.
+    let segments = [];
+
+    function setWarning(text) {
+      const box = document.getElementById("warning");
+      box.textContent = text || "";
+      box.classList.toggle("show", Boolean(text));
+    }
+
     function regenerate() {
       const params = collectParams();
-      notes = state.generator === "attractor" ? attractorGenerate(params) : generate(params);
+      if (state.generator === "drums") {
+        const result = generateDrumsDetailed(params);
+        notes = result.notes;
+        segments = [];
+        setWarning(result.warning);
+      } else if (state.generator === "attractor") {
+        notes = attractorGenerate(params);
+        segments = [];
+        setWarning("");
+      } else {
+        const result = generateDetailed(params);
+        notes = result.notes;
+        setWarning(result.warning);
+        segments = [];
+        if (state.progression.trim()) {
+          const parsed = parseProgression(
+            state.progression, keyIntervals(params), state.root, INIT.lengthBeats,
+            { sevenths: state.sevenths },
+          );
+          if (parsed.segments) segments = parsed.segments;
+        }
+      }
       document.getElementById("noteCount").textContent = describeNotes();
       drawRoll();
       if (state.generator === "attractor") drawOrbit();
+    }
+
+    // Root/scale/register/preset are meaningless for drums, and the matrix and
+    // harmony bar belong to the Markov engine alone.
+    function applyGeneratorVisibility() {
+      const g = state.generator;
+      const show = (id, on, mode) => {
+        document.getElementById(id).style.display = on ? (mode || "flex") : "none";
+      };
+      show("markovMain", g === "markov");
+      show("harmonyBar", g === "markov");
+      show("attractorMain", g === "attractor");
+      show("drumsMain", g === "drums");
+      show("presetGroup", g === "markov", "inline-flex");
+      for (const id of ["pitchGroup", "registerGroup"]) {
+        show(id, g !== "drums", "inline-flex");
+      }
     }
 
     function fillSelect(id, options, selectedValue) {
@@ -677,14 +1280,25 @@
     document.addEventListener("DOMContentLoaded", () => {
       const beats = INIT.lengthBeats;
       const barsTxt = (beats % 4 === 0) ? (beats / 4) + " bar" + (beats === 4 ? "" : "s") : beats + " beats";
+      // Naming the grid and where it came from is what makes "did it see my
+      // grid?" answerable without opening the console. "Arrangement grid" is
+      // deliberate: it is the only grid the SDK exposes, and it can differ from
+      // the ruler above the piano roll.
+      const gridTxt = LIVE_GRID !== null
+        ? "Arrangement grid " + gridLabel(LIVE_GRID)
+        : "grid " + gridLabel(DEFAULT_GRID_BEATS) + " (Live reported none)";
       document.getElementById("readout").textContent =
-        barsTxt + " @ " + Math.round(INIT.tempo) + " BPM — Live key: " +
+        barsTxt + " @ " + Math.round(INIT.tempo) + " BPM — " + gridTxt + " — Live key: " +
         NOTE_NAMES[INIT.rootNote % 12] + " " + INIT.scaleName;
+
+      const gridOptions = GRID_OPTIONS.map((g) => ({ value: g.beats, label: g.label }));
+      fillSelect("grid", gridOptions, state.beatsPerStep);
+      fillSelect("drumGrid", gridOptions, state.drumGrid);
 
       fillSelect("root",
         NOTE_NAMES.map((n, i) => ({ value: i, label: n })), state.root);
       fillSelect("scale",
-        Object.keys(SCALES).map((s) => ({ value: s, label: SCALE_LABELS[s] || s })), state.scale);
+        Object.keys(SCALE_TABLE).map((s) => ({ value: s, label: SCALE_LABELS[s] || s })), state.scale);
       fillSelect("octLow",
         [-1, 0, 1, 2, 3, 4, 5].map((o) => ({ value: o, label: "C" + o })), state.octLow);
       fillSelect("octHigh",
@@ -694,10 +1308,7 @@
 
       document.getElementById("generator").addEventListener("change", (e) => {
         state.generator = e.target.value;
-        const isAttractor = state.generator === "attractor";
-        document.getElementById("markovMain").style.display = isAttractor ? "none" : "flex";
-        document.getElementById("presetGroup").style.display = isAttractor ? "none" : "inline-flex";
-        document.getElementById("attractorMain").style.display = isAttractor ? "flex" : "none";
+        applyGeneratorVisibility();
         regenerate();
       });
       document.getElementById("attractor").addEventListener("change", (e) => {
@@ -709,6 +1320,7 @@
         regenerate();
       });
       bindSlider("density", "density-value", (v) => v + "%", (v) => { state.density = v; });
+      bindSlider("agate", "agate-value", (v) => v + "%", (v) => { state.aGatePct = v; });
       document.getElementById("snap").addEventListener("change", (e) => {
         state.snapToScale = e.target.checked;
         regenerate();
@@ -746,7 +1358,18 @@
         regenerate();
       });
 
+      // Shortest note. The melody has no step grid of its own, so this is the
+      // only thing Live's grid can sensibly set on it.
+      // Only the plain values up to a quarter: a dotted or half-note floor
+      // would leave the alphabet with almost nothing to walk, and nothing in
+      // GRID_OPTIONS maps to one anyway.
+      fillSelect("minDur", [{ value: 0, label: "Free" }].concat(
+        DUR_STATES.filter((d) => d.beats === 0.25 || d.beats === 0.5 || d.beats === 1)
+          .map((d) => ({ value: d.beats, label: d.label }))),
+        state.minDurBeats);
+
       // Duration weight sliders
+      const durRows = [];
       const durBox = document.getElementById("durSliders");
       DUR_STATES.forEach((d, i) => {
         const row = document.createElement("div");
@@ -757,14 +1380,102 @@
           '</span></div><input type="range" id="dur' + i + '" min="0" max="10" value="' +
           state.durWeights[i] + '" step="1">';
         durBox.appendChild(row);
+        durRows.push(row);
       });
       DUR_STATES.forEach((d, i) => {
         bindSlider("dur" + i, "dur" + i + "-value", (v) => String(v), (v) => { state.durWeights[i] = v; });
       });
 
+      // A duration below the floor is off the alphabet entirely, so disable it
+      // rather than leave a live-looking slider that changes nothing.
+      function applyDurFloor() {
+        DUR_STATES.forEach((d, i) => {
+          const off = d.beats + 1e-9 < state.minDurBeats;
+          durRows[i].classList.toggle("disabled", off);
+          document.getElementById("dur" + i).disabled = off;
+        });
+      }
+      applyDurFloor();
+      document.getElementById("minDur").addEventListener("change", (e) => {
+        state.minDurBeats = Number(e.target.value);
+        applyDurFloor();
+        regenerate();
+      });
+
+      bindSlider("mgate", "mgate-value", (v) => v + "%", (v) => { state.gatePct = v; });
       bindSlider("inertia", "inertia-value", (v) => v + "%", (v) => { state.inertia = v; });
       bindSlider("rest", "rest-value", (v) => v + "%", (v) => { state.restPct = v; });
       bindSlider("velhum", "velhum-value", (v) => "±" + v, (v) => { state.velHum = v; });
+
+      // Harmony & motif
+      bindSlider("chordweight", "chordweight-value", (v) => "×" + v, (v) => { state.chordWeight = v; });
+      bindSlider("voiceleading", "voiceleading-value", (v) => v + "%", (v) => { state.voiceLeading = v; });
+      bindSlider("dejavu", "dejavu-value", (v) => v + "%", (v) => { state.dejaVuChance = v; });
+      bindSlider("dejavulookback", "dejavulookback-value", (v) => String(v), (v) => { state.dejaVuLookback = v; });
+
+      const progressionInput = document.getElementById("progression");
+      progressionInput.addEventListener("input", () => {
+        state.progression = progressionInput.value;
+        regenerate();
+      });
+      const anchorsInput = document.getElementById("anchors");
+      anchorsInput.addEventListener("input", () => {
+        state.anchors = anchorsInput.value;
+        regenerate();
+      });
+      document.getElementById("sevenths").addEventListener("change", (e) => {
+        state.sevenths = e.target.checked;
+        regenerate();
+      });
+      document.getElementById("chordTonesOnly").addEventListener("change", (e) => {
+        state.chordTonesOnly = e.target.checked;
+        regenerate();
+      });
+
+      // Drums
+      document.getElementById("generator").value = state.generator;
+      if (!INIT.drumsFromRack) {
+        document.getElementById("drumsTitle").textContent =
+          "Voices — no Drum Rack on this track, using the General MIDI map";
+      }
+      const barOptions = [];
+      for (const bars of [0.5, 1, 2, 4, 8]) {
+        const beats = bars * 4;
+        if (beats <= INIT.lengthBeats) {
+          barOptions.push({ value: beats, label: bars === 0.5 ? "½ bar" : bars + " bar" + (bars === 1 ? "" : "s") });
+        }
+      }
+      if (!barOptions.length) barOptions.push({ value: INIT.lengthBeats, label: "whole clip" });
+      state.patternBeats = Math.min(state.patternBeats, barOptions[barOptions.length - 1].value);
+      fillSelect("patternBars", barOptions, state.patternBeats);
+
+      document.getElementById("drumGrid").addEventListener("change", (e) => {
+        state.drumGrid = Number(e.target.value);
+        clampAccents();
+        rebuildAccentGrid();
+        regenerate();
+      });
+      document.getElementById("patternBars").addEventListener("change", (e) => {
+        state.patternBeats = Number(e.target.value);
+        clampAccents();
+        rebuildAccentGrid();
+        regenerate();
+      });
+      bindSlider("dgate", "dgate-value", (v) => v + "%", (v) => { state.dGatePct = v; });
+      bindSlider("metrical", "metrical-value", (v) => v + "%", (v) => { state.metricalPull = v; });
+      bindSlider("cohesion", "cohesion-value", (v) => v + "%", (v) => { state.cohesion = v; });
+      bindSlider("fill", "fill-value", (v) => v + "%", (v) => { state.fillPct = v; });
+      bindSlider("ddejavu", "ddejavu-value", (v) => v + "%", (v) => { state.dDejaVuChance = v; });
+      bindSlider("ddejavulookback", "ddejavulookback-value", (v) => String(v),
+        (v) => { state.dDejaVuLookback = v; });
+      document.getElementById("exactRepeat").addEventListener("change", (e) => {
+        state.exactRepeat = e.target.checked;
+        regenerate();
+      });
+      document.getElementById("liveProbability").addEventListener("change", (e) => {
+        state.liveProbability = e.target.checked;
+        regenerate();
+      });
 
       const seedInput = document.getElementById("seed");
       seedInput.value = String(state.seed);
@@ -816,6 +1527,9 @@
       });
 
       rebuildMatrixUI();
+      rebuildVoiceRows();
+      rebuildAccentGrid();
+      applyGeneratorVisibility();
       regenerate();
     });
   </script>

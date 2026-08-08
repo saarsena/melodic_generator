@@ -175,6 +175,13 @@ export interface AttractorParams {
   octHigh: number;
   seed: number;
   lengthBeats: number;
+  /**
+   * Scales the note length. Unlike the other two engines the attractor already
+   * varies its gate from the z-channel, so this is a multiplier on that range
+   * rather than the length itself. Default 100 leaves the 60%-150% spread as it
+   * has always been.
+   */
+  gatePct?: number;
 }
 
 function buildSnapper(params: AttractorParams): (pitch: number) => number {
@@ -197,6 +204,8 @@ export function attractorGenerate(params: AttractorParams): GeneratedNote[] {
   const snap = buildSnapper(params);
   const restThreshold = 1 - params.density / 100;
 
+  const gate = Math.max(10, Math.min(150, params.gatePct ?? 100)) / 100;
+
   const lo = 12 * (Math.min(params.octLow, params.octHigh) + 2);
   const hi = 12 * (Math.max(params.octLow, params.octHigh) + 2) + 11;
 
@@ -207,9 +216,10 @@ export function attractorGenerate(params: AttractorParams): GeneratedNote[] {
 
     const pitch = Math.min(127, Math.max(0, snap(Math.round(lo + a * (hi - lo)))));
     const velocity = Math.round(30 + b * 90);
-    // Gate length also rides the z-channel: 60%-150% of the grid
+    // Gate length also rides the z-channel: 60%-150% of the grid, scaled by the
+    // Gate control.
     const duration = Math.min(
-      params.beatsPerStep * (0.6 + 0.9 * c),
+      params.beatsPerStep * gate * (0.6 + 0.9 * c),
       params.lengthBeats - i * params.beatsPerStep,
     );
     notes.push({ pitch, startTime: i * params.beatsPerStep, duration, velocity });
